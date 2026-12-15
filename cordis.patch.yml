@@ -1,0 +1,20 @@
+# @grape-dev/grape-dsh bundle patch — applied when this plugin is installed.
+# Registers 33 Grape DevOps pipeline tools on ctx.tools.
+#
+# Transport: grape CLI subprocess (not HTTP fetch)
+# Requires: grape CLI installed (pip install grape) + Python >= 3.10
+#
+# Token channel: the token VALUE is never passed via env or argv. It is read from the
+#   0600 file pointed to by GRAPE_AUTH_FILE (path channel); an engine-provided path
+#   (task identity) always wins. The plugin's fallback token comes ONLY from
+#   grape-tools.config.token below — GRAPE_API_TOKEN / GRAPE_SESSION_TOKEN are not read.
+#
+# Remaining runtime env vars (optional, not stored here):
+#   GRAPE_TIMEOUT    — request timeout in seconds (default 30)
+#   GRAPE_CLI_BIN    — path to the grape binary (default: grape from PATH)
+#
+# Configure baseUrl/token/timeout/bin directly here (grape-tools.config).
+
+- insert:
+    - id: grape-tools
+      name: '@grape-dev/grape-dsh'
