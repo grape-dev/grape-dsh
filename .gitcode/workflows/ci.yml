@@ -1,0 +1,85 @@
+name: ci
+
+# Issue #43 R7：仓库此前没有 CI（.github/workflows 404），回归只能靠人工跑 npm test。
+# 本工作流在推送到基线分支与 PR 变更时执行 typecheck + build + test，供合并门禁使用。
+# 仓库级门禁（only_allow_merge_if_pipeline_succeeds / 必填评审人）需维护者在项目设置中开启。
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+      - 'dev-*'
+  pull_request:
+    types:
+      - open
+      - reopen
+      - update
+    branches:
+      - main
+      - dev
+      - 'dev-*'
+
+permissions: read-all
+
+concurrency:
+  enable: true
+  max: 2
+  exceed-action: QUEUE
+
+jobs:
+  verify:
+    name: typecheck / build / test
+    runs-on: [ubuntu-latest, x64, small]
+    steps:
+      - name: Checkout source code
+        uses: checkout
+      - name: Setup Node.js
+        uses: setup-node
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+      - name: Test
+        run: npm test
+
+  # Issue #75/#85：grape-dsh 消费端必须兼容 grape-cli 0.3.4 / 0.3.5b1 旧格式与
+  # 0.3.5b2 / 0.3.5 `--json-out` v2 信封；最低兼容 0.3.5（0.3.4 组合保留作阻断路径，
+  # 契约测试按版本分支断言）；矩阵逐版本安装真实 CLI 并跑契约测试。
+  cli-compat-matrix:
+    name: cli compat matrix (${{ matrix.grape_cli }})
+    runs-on: [ubuntu-latest, x64, small]
+    strategy:
+      fail-fast: false
+      matrix:
+        grape_cli: ['0.3.4', '0.3.5b1', '0.3.5b2', '0.3.5']
+    steps:
+      - name: Checkout source code
+        uses: checkout
+      - name: Setup Node.js
+        uses: setup-node
+        with:
+          node-version: '20'
+      - name: Install grape-cli ${{ matrix.grape_cli }}
+        run: |
+          python3 -m venv .cli-venv
+          .cli-venv/bin/pip install --quiet --upgrade pip
+          .cli-venv/bin/pip install --quiet "git+https://gitcode.com/grape-dev/grape-cli.git@v${{ matrix.grape_cli }}"
+          .cli-venv/bin/grape --version
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+      - name: Test
+        run: npm test
+      - name: Contract tests against real grape-cli ${{ matrix.grape_cli }}
+        env:
+          GRAPE_CLI_BIN: ${{ github.workspace }}/.cli-venv/bin/grape
+          GRAPE_CLI_COMPAT_VERSION: ${{ matrix.grape_cli }}
+        run: node --test test/cli-output-contract.test.mjs
